@@ -1,8 +1,10 @@
-# Optimizing AI-Assisted Software Repair Using Markov Chains and Stochastic Modeling
+# Optimizing Automated Program Repair Using Markov Chains and Stochastic Modeling
+
+This project models how many times a program repair tool should try to fix a bug before an engineer takes over. An absorbing Markov chain gives the expected repair time for each attempt limit. A Monte Carlo simulation checks those predictions on one million synthetic bugs.
 
 ## Reproduce the analysis
 
-The simulation uses synthetic bugs. It needs no external dataset, model, API or GPU. The original run used Python 3.12.16. The following commands regenerate the data and figures before compilation.
+The simulation uses synthetic bugs. It needs no external dataset, model, API or GPU. The original run used Python 3.12.16. The following commands regenerate the data and figures for the report.
 
     python -m pip install -r requirements.txt
     python reproduce.py
