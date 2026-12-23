@@ -1,4 +1,4 @@
-"""Create all report figures using Python and Matplotlib. Run after simulate.py."""
+"""Create all report figures using Python and Matplotlib. Run after simulate.py and chain.py."""
 from pathlib import Path
 import matplotlib as mpl
 mpl.use('Agg')
@@ -7,6 +7,8 @@ from matplotlib.patches import FancyBboxPatch, Circle, FancyArrowPatch, Polygon
 from matplotlib.colors import ListedColormap, LinearSegmentedColormap
 from matplotlib.ticker import PercentFormatter
 import numpy as np
+from scipy.stats import geom, binom
+from matplotlib.path import Path as MplPath
 
 root = Path(__file__).resolve().parent
 out = root / 'figures'
@@ -78,25 +80,58 @@ path((274.5,65),(103,65),(103,191),color=blue)
 label(191,82,'Yes',10.5,True)
 label(115,137,'Try a different\ncode change',10,False,'left')
 save('workflow')
-# 2. Every failure moves one step to the right. A pass goes to the common terminal state.
-ax=canvas(234)
-centers=[52,198,344,490]
-for i,x in enumerate(centers):
-    ax.add_patch(Circle((x,154),30,fc=ice,ec=blue,lw=1.2))
-    label(x,154,rf'$U_{i}$',14,True)
-    label(x,212,str(i)+' failure'+('' if i==1 else 's'),10,True)
-    if i<3:
-        path((x+30,154),(centers[i+1]-30,154),color=blue)
-        label(x+73,173,f'{1-h[i]:.1%}',10)
-    ax.plot([x,x],[124,42],color=green,lw=1.1)
-    label(x+9,91,f'{h[i]:.1%}',10,False,'left')
-    ax.scatter(x,42,s=13,c=green,zorder=5)
-path((520,154),(599,154),color=orange)
-label(560,173,f'{1-h[3]:.1%}',10)
-path((52,42),(599,42),color=green)
-box(676,154,154,70,sand,orange,'Handoff','Add 20 min')
-box(676,42,154,70,mint,green,'Pass','Stop testing')
+# Read the same matrix used in the absorption calculations.
+P=np.loadtxt(root/'data/transition.csv',skiprows=1,usecols=range(1,7),delimiter=',')
+assert np.allclose(P.sum(axis=1),1)
+def state(x,y,name,terminal=False):
+    color,fill=('#144f9e','#cfe4ff') if terminal else ('#ae273b','#ffd7d9')
+    ax.add_patch(Circle((x,y),28,facecolor=fill,edgecolor=color,lw=1.6,zorder=3))
+    label(x,y,name,16)
+def arc(u,v,rad=0):
+    ax.add_patch(FancyArrowPatch(u,v,connectionstyle=f'arc3,rad={rad}',
+                 arrowstyle='-|>',mutation_scale=13,shrinkA=20.7,shrinkB=20.9,
+                 lw=1.13,color='black'))
+def loop(x,y,side,prob):
+    path=MplPath([(x+side*21,y+19),(x+side*87,y+70),
+                  (x+side*87,y-70),(x+side*21,y-19)],
+                 [MplPath.MOVETO]+[MplPath.CURVE4]*3)
+    ax.add_patch(FancyArrowPatch(path=path,arrowstyle='-|>',mutation_scale=13,
+                                 color='black',lw=1.13))
+    label(x+side*54,y+43,prob,11)
+ax=canvas(275)
+ax.set_ylim(-38,237)
+xs=[48,201,354,507,660]
+for i,x in enumerate(xs):
+    state(x,192,rf'$U_{i}$' if i<4 else '$H$',i==4)
+state(278,46,'$A$',True)
+loop(660,192,1,'1')
+self_path=MplPath([(259,25),(211,-33),(345,-33),(297,25)],
+                  [MplPath.MOVETO]+[MplPath.CURVE4]*3)
+ax.add_patch(FancyArrowPatch(path=self_path,arrowstyle='-|>',mutation_scale=13,
+                             color='black',lw=1.13))
+label(278,-30,"1",11)
+for i,x in enumerate(xs[:4]):
+    arc((x,192),(xs[i+1],192),-.31)
+    label(x+76.5,231,f'{P[i,i+1 if i<3 else 5]:.4f}',11)
+    arc((x,192),(278,46),[.25,.035,-.035,-.25][i])
+    lx,ly=[(111,72),(196,119),(360,119),(447,72)][i]
+    label(lx,ly,f'{P[i,4]:.4f}',11,bbox=dict(facecolor='white',edgecolor='none',pad=.7))
+label(660,144,'Handoff',11,True)
+label(355,13,'Pass',11,True)
 save('states')
+
+# An uncapped comparison chain retaining no information after failure.
+ax=canvas(120)
+# Use a smaller logical width to leave room for the second column.
+ax.figure.set_size_inches(4.1,1.2)
+ax.set_xlim(0,410)
+state(108,55,'$U$')
+state(302,55,'$A$',True)
+loop(108,55,-1,'0.565')
+loop(302,55,1,'1')
+arc((108,55),(302,55),-.32)
+label(205,105,'0.435',11)
+save('constant')
 
 def panel(a,title,xlab,ylab):
     a.set_title(title,loc='left')
@@ -118,7 +153,7 @@ a.set(ylim=(0,100),xlim=(-.65,10.65),xticks=k[::2])
 a.yaxis.set_major_formatter(pct)
 a.legend(loc='lower center',bbox_to_anchor=(.5,-.51),ncol=2,frameon=False,
          fancybox=False,edgecolor='none',borderpad=.4)
-panel(b,'b   Will the next patch pass?','Failed attempts','Chance of a pass')
+panel(b,'b   Next attempt','Failed attempts','Chance of a pass')
 b.axhline(10,ls='--',color=orange,lw=1.5)
 b.plot(k,100*h,'o-',c=green,lw=2,ms=4)
 b.set(xlim=(-.2,10.2),ylim=(0,50),xticks=k[::2])
@@ -147,23 +182,33 @@ axes[2].annotate('4 attempts',(4,r['time_sim'][4]),(4.45,9.945),ha='center',
     arrowprops=dict(arrowstyle='->',lw=.9,shrinkB=5),fontsize=10)
 save('policy')
 
-# 5. Sampling error at a fixed cap.
-a,b=pair()
+# Independent stochastic paths for cohorts of 100 bugs, without a four-try cap.
+# Conditional on the count still active, survivors follow a binomial law.
+rng=np.random.default_rng(20261224)
+paths=np.full((80,len(k)),100,dtype=int)
+for j in range(len(k)-1):
+    paths[:,j+1]=binom.rvs(paths[:,j],1-h[j],random_state=rng)
+np.savetxt(root/'data/paths.csv', paths,fmt='%d',delimiter=',',
+           header=','.join('after_'+str(int(i)) for i in k),comments='')
+expected=100*(.7*geom.sf(k,.6)+.3*geom.sf(k,.05))
+assert np.allclose(expected,100*(1-r['pass_exact']))
+a,b=pair(2.68)
 conv=data('convergence')
-batch=data('batches')
 ref=r['time_exact'][4]
-panel(a,'a   Running mean','Bugs simulated','Minutes per bug')
-panel(b,'b   Independent batches','Batch number','Minutes per bug')
-a.set_xscale('log')
-a.fill_between(conv['bugs'],conv['lower'],conv['upper'],color='#bce2dc')
-a.plot(conv['bugs'],conv['running_mean'],c=green,lw=1.5)
-a.set(xlim=(100,1e6),ylim=(6.6,13.4),xticks=[100,1000,1e4,1e5,1e6],
+panel(a,'a   80 simulated cohorts','Attempts completed','Bugs still unresolved')
+a.plot(k,paths.T,alpha=.21,lw=.8,c='#137a97')
+a.plot(k,expected,'o-',ms=3.5,lw=1.85,c='#ac3f0c',label='Expected count')
+a.set(xlim=(-.15,10.2),ylim=(0,104),xticks=k[::2])
+a.legend(loc='upper right',fontsize=9)
+panel(b,'b   Four-attempt policy','Bugs simulated','Mean time (min)')
+b.set_xscale('log')
+b.fill_between(conv['bugs'],conv['lower'],conv['upper'],color='#aadbd4')
+b.plot(conv['bugs'],conv['running_mean'],c=green,lw=1.35)
+b.set(xlim=(100,1e6),ylim=(6.6,13.4),xticks=[100,1000,1e4,1e5,1e6],
       xticklabels=['100','1k','10k','100k','1M'])
-a.minorticks_off()
-b.scatter(batch['batch'],batch['mean_minutes'],color=blue,s=15,lw=0)
-b.set(xlim=(-1,102),xticks=[1,25,50,75,100])
-for axis in (a,b):
-    axis.axhline(ref,color=orange,lw=1.6,ls='--')
+b.minorticks_off()
+b.axhline(ref,color=orange,lw=1.6,ls='--',label='Exact mean')
+b.legend(loc='upper right',fontsize=9)
 save('convergence')
 # 6. Surface for the baseline mix, sampled at integer attempt limits.
 fig=plt.figure(figsize=(7.75,4.45))
@@ -217,8 +262,8 @@ surv=data('survival')
 dist=data('times')
 a,b=pair(2.6)
 panel(a,'a   Still unresolved','Failures so far','Share of all bugs')
-a.plot(k,surv['mixture']*100,lw=1.9,c=blue,label='Two groups')
-a.plot(k,surv['constant']*100,lw=1.7,ls='--',c=orange,label='Constant chance')
+a.plot(k,expected,lw=1.9,c=blue,label='Two groups')
+a.plot(k,geom.sf(k,0.435)*100,lw=1.7,ls='--',c=orange,label='Constant chance')
 a.scatter(k,surv['simulated']*100,s=19,facecolors='white',edgecolors=blue,zorder=3,label='Simulation')
 a.set(xlim=(-.15,10.15),xticks=k[::2],ylim=(-3,104))
 a.yaxis.set_major_formatter(PercentFormatter(100,decimals=0))
